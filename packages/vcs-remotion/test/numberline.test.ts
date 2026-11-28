@@ -77,5 +77,5 @@ test("the fit check passes this board and names labels too crowded to place", ()
     ]),
     renderToStaticMarkup,
   );
-  assert.match(crowded[0]?.join(" ") ?? "", /marks\[3\]\.label/);
+  assert.match(crowded[0]?.join(" ") ?? "", /marks\[3\]\.label: too close/);
 });

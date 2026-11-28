@@ -4,6 +4,7 @@ import { GlyphWidths, type TextFace } from "./metrics.ts";
 export interface FitMiss {
   text: string;
   room: number;
+  crowded?: boolean;
 }
 
 export interface FitSpot {
@@ -114,8 +115,7 @@ export class FitText {
       let row = ends.findIndex((end) => x - half >= end + gap);
       if (row < 0) {
         row = ends.indexOf(Math.min(...ends));
-        const free = Math.max(0, x + half - ends[row] - gap);
-        FitText.note(text, Math.max(1, Math.floor((Array.from(text).length * free) / wide)));
+        FitText.note(text, 0, true);
       } else if (wide > w) {
         FitText.note(text, Math.max(1, Math.floor((Array.from(text).length * w) / wide)));
       }
@@ -125,9 +125,9 @@ export class FitText {
     return out;
   }
 
-  static note(text: string, room: number): void {
+  static note(text: string, room: number, crowded = false): void {
     if (FitText.misses && !FitText.misses.some((miss) => miss.text === text)) {
-      FitText.misses.push({ text, room });
+      FitText.misses.push({ text, room, crowded });
     }
   }
 

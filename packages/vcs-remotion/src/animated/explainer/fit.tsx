@@ -91,9 +91,10 @@ export class BoardFit {
     const shape = BoardFit.shape(request.width, request.height);
     return misses.flatMap((miss) => {
       const where = BoardFit.where(board, miss.text);
-      return where
-        ? [`${where}: too long to read on a ${shape} frame; keep it under ${miss.room} characters`]
-        : [];
+      if (!where) return [];
+      return miss.crowded
+        ? [`${where}: too close to another label to read; space the marks apart or drop a label`]
+        : [`${where}: too long to read on a ${shape} frame; keep it under ${miss.room} characters`];
     });
   }
 
