@@ -6,6 +6,13 @@ export interface FitMiss {
   room: number;
 }
 
+export interface FitSpot {
+  x: number;
+  row: number;
+  left: number;
+  right: number;
+}
+
 export class FitText {
   static readonly MONO = GlyphWidths.MONO;
   static readonly LEADING = 1.25;
@@ -89,6 +96,41 @@ export class FitText {
     return { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" };
   }
 
+  static spread(
+    labels: readonly { at: number; text: string }[],
+    size: number,
+    w: number,
+    rows: number,
+  ): FitSpot[] {
+    const gap = size * 0.5;
+    const ends = Array.from({ length: rows }, () => -Infinity);
+    const out: FitSpot[] = labels.map(() => ({ x: 0, row: 0, left: 0, right: 0 }));
+    const order = labels.map((label, i) => ({ ...label, i })).sort((a, b) => a.at - b.at);
+    for (const { at, text, i } of order) {
+      if (!text) continue;
+      const wide = FitText.width(text, size);
+      const half = Math.min(w, wide) / 2;
+      const x = Math.min(w - half, Math.max(half, at));
+      let row = ends.findIndex((end) => x - half >= end + gap);
+      if (row < 0) {
+        row = ends.indexOf(Math.min(...ends));
+        const free = Math.max(0, x + half - ends[row] - gap);
+        FitText.note(text, Math.max(1, Math.floor((Array.from(text).length * free) / wide)));
+      } else if (wide > w) {
+        FitText.note(text, Math.max(1, Math.floor((Array.from(text).length * w) / wide)));
+      }
+      ends[row] = x + half;
+      out[i] = { x, row, left: x - half, right: x + half };
+    }
+    return out;
+  }
+
+  static note(text: string, room: number): void {
+    if (FitText.misses && !FitText.misses.some((miss) => miss.text === text)) {
+      FitText.misses.push({ text, room });
+    }
+  }
+
   static watch(run: () => void): FitMiss[] {
     FitText.misses = [];
     try {
@@ -118,10 +160,9 @@ export class FitText {
     lines: number,
     face: TextFace,
   ): void {
-    if (!FitText.misses) return;
     const rows = Math.max(1, Math.min(lines, Math.floor(box.h / (size * FitText.LEADING))));
     const share = (rows * box.w * 0.9) / Math.max(1, FitText.width(text, size, face));
     const room = Math.max(1, Math.floor(Array.from(text).length * Math.min(1, share)));
-    if (!FitText.misses.some((miss) => miss.text === text)) FitText.misses.push({ text, room });
+    FitText.note(text, room);
   }
 }

@@ -1,6 +1,7 @@
 import { BOARD_FONT } from "../../shared/theme.ts";
 import { Numbers } from "./data.tsx";
 import { Ease } from "../../shared/ease.ts";
+import { FitText } from "../../shared/fit-text.ts";
 import type { PieceProps } from "./props.ts";
 
 /** A line that draws itself left to right, its points lit as it reaches them. */
@@ -199,11 +200,25 @@ export function NumberLineView({ piece, w, h, t, span, palette }: PieceProps<"nu
   const pad = label * 1.6;
   const y = h * 0.58;
   const x = (v: number) => pad + ((v - lo) / (hi - lo)) * (w - pad * 2);
-  const steps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
   const range = hi - lo;
-  const step = steps.find((s) => range / s <= 10) ?? range / 10;
+  const digits = (v: number) => Numbers.format(v, Number.isInteger(v) ? 0 : 1, language);
+  const number = label * 0.8;
+  const widest = Math.max(...[lo, hi].map((v) => FitText.width(digits(v), number)));
+  const base = 10 ** Math.floor(Math.log10(range / 10));
+  const step =
+    [1, 2, 2.5, 5, 10, 20, 25, 50, 100]
+      .map((m) => m * base)
+      .find((s) => range / s <= 10 && (s / range) * (w - pad * 2) >= widest + label * 0.5) ?? range;
   const ticks: number[] = [];
-  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) ticks.push(v);
+  const first = Math.ceil(lo / step) * step;
+  for (let k = 0; first + k * step <= hi + step * 1e-9; k += 1) ticks.push(first + k * step);
+  const spots = FitText.spread(
+    piece.marks.map((mark) => ({ at: x(Math.min(hi, Math.max(lo, mark.at))), text: mark.label ?? "" })),
+    label,
+    w,
+    3,
+  );
+  const below = spots.filter((spot, i) => spot.row === 1 && piece.marks[i].label);
   const grow = Ease.out(t, 0.6);
   return (
     <svg width={w} height={h} style={{ overflow: "visible", fontFamily: BOARD_FONT }}>
@@ -226,16 +241,22 @@ export function NumberLineView({ piece, w, h, t, span, palette }: PieceProps<"nu
             stroke={palette.cardInk}
             strokeWidth={2}
           />
-          <text
-            x={x(v)}
-            y={y + label * 1.6}
-            textAnchor="middle"
-            fontSize={label * 0.8}
-            fontWeight={700}
-            fill={palette.muted}
-          >
-            {Numbers.format(v, Number.isInteger(v) ? 0 : 1, language)}
-          </text>
+          {below.some(
+            (spot) =>
+              Math.abs(spot.x - x(v)) <
+              (spot.right - spot.left + FitText.width(digits(v), number)) / 2 + label * 0.3,
+          ) ? null : (
+            <text
+              x={x(v)}
+              y={y + label * 1.6}
+              textAnchor="middle"
+              fontSize={number}
+              fontWeight={700}
+              fill={palette.muted}
+            >
+              {digits(v)}
+            </text>
+          )}
         </g>
       ))}
       {piece.marks.map((mark, i) => {
@@ -248,7 +269,8 @@ export function NumberLineView({ piece, w, h, t, span, palette }: PieceProps<"nu
             <circle r={label * 0.42} fill={color} stroke={palette.card} strokeWidth={3} />
             {mark.label ? (
               <text
-                y={-label * 0.9}
+                x={spots[i].x - mx}
+                y={[-0.9, 1.75, -2.1][spots[i].row] * label}
                 textAnchor="middle"
                 fontSize={label}
                 fontWeight={900}
