@@ -136,18 +136,18 @@ Without `RUNNEL_URL` the lanes run inside the process: nothing is retried and a 
 renders in flight. With `RUNNEL_URL` they run on Runnel: each step is retried with backoff, a
 render survives restarts and deploys, lane limits hold across every editor sharing the
 namespace, and each chore runs on one worker at a time. The editor creates its queue, pool
-and schedule settings on first start; later changes in Runnel win. To run Runnel next to
-the editor:
+and schedule settings on first start; later changes in Runnel win. The editor talks Connect
+and polls for jobs, so Runnel can sit behind an HTTP proxy such as Cloudflare. Give it its own
+namespace and key on a Runnel server:
 
 ```sh
-COMPOSE_PROFILES=runnel docker compose up -d runnel
-RUNNEL="docker run --rm --network vcs-editor curlimages/curl -su admin:$RUNNEL_ADMIN_TOKEN"
-$RUNNEL -X PUT http://vcs-editor-runnel:8700/v1/namespaces/editor
-$RUNNEL http://vcs-editor-runnel:8700/v1/namespaces/editor/keys \
+RUNNEL="curl -su admin:$RUNNEL_ADMIN_TOKEN"
+$RUNNEL -X PUT https://runnel.example.com/v1/namespaces/editor
+$RUNNEL https://runnel.example.com/v1/namespaces/editor/keys \
   -d '{"name":"editor","roles":["producer","worker","reader","admin"]}'
-# put RUNNEL_URL=http://vcs-editor-runnel:8700 and the key in .env, then
-COMPOSE_PROFILES=runnel docker compose up -d
 ```
+
+then set `RUNNEL_URL` and `RUNNEL_KEY` in `.env`.
 
 ## Docker
 

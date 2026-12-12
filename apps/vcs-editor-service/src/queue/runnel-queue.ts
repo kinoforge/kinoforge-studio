@@ -40,7 +40,7 @@ export class RunnelQueue implements RenderQueue {
     config: RunnelConfig,
     private readonly handlers: Handlers,
   ) {
-    this.client = new Client(config);
+    this.client = new Client({ ...config, protocol: "connect" });
   }
 
   static fromEnv(handlers: Handlers): RunnelQueue | null {
@@ -57,7 +57,7 @@ export class RunnelQueue implements RenderQueue {
     await this.settings();
     const chore = (kind: StepKind): kind is ChoreKind => Lanes.CHORES.some((c) => c.kind === kind);
     for (const lane of Lanes.ALL) {
-      const worker = new Worker(this.client, { queues: [lane.queue], concurrency: lane.concurrency });
+      const worker = new Worker(this.client, { queues: [lane.queue], concurrency: lane.concurrency, mode: "poll" });
       for (const kind of lane.kinds) {
         worker.handle(kind, (job, ctx) => {
           if (chore(kind)) return chores[kind](ctx.signal);
