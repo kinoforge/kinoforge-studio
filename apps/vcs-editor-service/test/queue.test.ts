@@ -9,6 +9,7 @@ import { Code } from "@kinoforge/runnel";
 import { State } from "@kinoforge/runnel/rpc";
 import { CachingDriver } from "../src/caching-driver.ts";
 import { FfmpegDriver, ffmpegFailure } from "../src/ffmpeg-driver.ts";
+import { Lanes } from "../src/queue/lanes.ts";
 import { LocalQueue } from "../src/queue/local-queue.ts";
 import type { Handlers, StepContext } from "../src/queue/queue.ts";
 import { RunnelQueue } from "../src/queue/runnel-queue.ts";
@@ -350,7 +351,11 @@ describe("steps", () => {
     await new Promise((r) => setTimeout(r, 50));
     server.close();
     work.remove();
-    assert.deepEqual(notices, [{ started: true }]);
+    assert.deepEqual(notices, [{ started: true, seconds: 5400 + 9000 + 480 }]);
+  });
+
+  test("a story's budget covers every attempt of its render, upload and callback", () => {
+    assert.equal(Lanes.budgetSeconds(["story", "upload", "finish"]), 3 * 3600 + 5 * 1800 + 8 * 60);
   });
 
   test("Steps.put aborts promptly on signal and on socket idle timeout", async () => {

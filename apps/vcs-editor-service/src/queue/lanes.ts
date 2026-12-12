@@ -77,6 +77,13 @@ export class Lanes {
     return found;
   }
 
+  static budgetSeconds(kinds: StepKind[]): number {
+    return kinds.reduce((sum, kind) => {
+      const lane = Lanes.of(kind);
+      return sum + (lane.attempts * lane.timeoutMs) / 1000;
+    }, 0);
+  }
+
   static pool(name: string | undefined): PoolLimit | undefined {
     return Lanes.POOLS.find((p) => p.name === name);
   }

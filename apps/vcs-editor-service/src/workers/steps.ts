@@ -5,6 +5,7 @@ import path from "node:path";
 import type { StoryVideoProps } from "@vcs/remotion";
 import type { RenderDriver } from "../driver.ts";
 import type { FfmpegDriver } from "../ffmpeg-driver.ts";
+import { Lanes, type StepKind } from "../queue/lanes.ts";
 import { Failure, type Outcome, type StepContext } from "../queue/queue.ts";
 import type { WorkDir } from "../queue/work.ts";
 import type { RenderSpecs, StoryBody } from "../render-specs.ts";
@@ -23,7 +24,7 @@ export class Steps {
   async render({ work, signal, part }: StepContext): Promise<{ skipped?: boolean }> {
     const spec = work.spec();
     if (part === undefined) {
-      Steps.started(work, spec.body.callbackUrl, signal, "started");
+      Steps.started(work, spec.body.callbackUrl, signal, "started", [spec.route, "upload", "finish"]);
       await Steps.into(work.out, (out) => this.driver.render({ ...this.specs.job(spec, work), signal }, out));
       return {};
     }
@@ -62,7 +63,7 @@ export class Steps {
   async upload({ work, signal }: StepContext): Promise<{ file: string }> {
     signal.throwIfAborted();
     const spec = work.spec();
-    Steps.started(work, spec.body.callbackUrl, signal, "started-upload");
+    Steps.started(work, spec.body.callbackUrl, signal, "started-upload", ["upload", "finish"]);
     const target = this.specs.target(spec, work);
     const uploadUrl = spec.body.uploadUrl;
     if (typeof uploadUrl === "string" && uploadUrl) {
@@ -89,7 +90,7 @@ export class Steps {
     return outcome;
   }
 
-  private static started(work: WorkDir, url: unknown, signal: AbortSignal, tag = "started"): void {
+  private static started(work: WorkDir, url: unknown, signal: AbortSignal, tag: string, left: StepKind[]): void {
     if (typeof url !== "string" || !url || work.has(tag)) return;
     const key = `${work.id}:${tag}`;
     if (Steps.notifying.has(key)) return;
@@ -99,7 +100,7 @@ export class Steps {
         for (let attempt = 0; ; attempt++) {
           if (signal.aborted || !work.exists || work.has(tag)) return;
           try {
-            await Steps.callBack(url, { started: true }, signal);
+            await Steps.callBack(url, { started: true, seconds: Lanes.budgetSeconds(left) }, signal);
             if (work.exists) work.claim(tag);
             return;
           } catch (e) {
@@ -127,7 +128,11 @@ export class Steps {
     })();
   }
 
-  static async callBack(url: string, outcome: Outcome | { started: true }, signal: AbortSignal): Promise<void> {
+  static async callBack(
+    url: string,
+    outcome: Outcome | { started: true; seconds: number },
+    signal: AbortSignal,
+  ): Promise<void> {
     const res = await fetch(url, {
       method: "POST",
       signal,
