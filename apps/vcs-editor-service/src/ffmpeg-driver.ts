@@ -146,7 +146,7 @@ async function probe(file: string, entries: string[], signal?: AbortSignal): Pro
 }
 
 /** A track shorter than the film repeats; its end crossfades into its start so no join is heard. */
-class MusicLoop {
+export class MusicLoop {
   private static readonly FADE = 2;
 
   /** The track itself when the film fits in it, else a wav made to repeat without a seam. */
@@ -161,9 +161,11 @@ class MusicLoop {
         "-y",
         "-i",
         music,
+        "-i",
+        music,
         "-filter_complex",
-        `[0:a]asplit=2[a][b];[a]atrim=start=${fade},asetpts=PTS-STARTPTS[body];` +
-          `[b]atrim=end=${fade},asetpts=PTS-STARTPTS[head];[body][head]acrossfade=d=${fade}[m]`,
+        `[0:a]atrim=start=${fade},asetpts=PTS-STARTPTS[body];` +
+          `[1:a]atrim=end=${fade},asetpts=PTS-STARTPTS[head];[body][head]acrossfade=d=${fade}[m]`,
         "-map",
         "[m]",
         "-c:a",
@@ -176,6 +178,8 @@ class MusicLoop {
       ],
       signal,
     );
+    const made = Number(await probe(out, ["-show_entries", "format=duration"], signal));
+    if (!(made > fade)) throw new Error(`the music bed came out ${made || 0}s long from a ${seconds}s track`);
     return out;
   }
 }
