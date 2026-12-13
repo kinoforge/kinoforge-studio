@@ -265,3 +265,61 @@ test("plot vectors carry their coordinates and an empty plot is refused", () => 
   for (const label of ["(3, 2)", "b"]) assert.ok(texts.includes(label), label);
   assert.equal(wbPieceSchema.safeParse({ type: "plot", x: "time" }).success, false);
 });
+
+const wide = (beats: WbFilmInput["scenes"][number]["beats"]) => WbPlanner.plan(wbFilmSchema.parse({ fps: 30, width: 1920, height: 1080, scenes: [{ seconds: 10, beats }] }));
+const lines = (plan: ReturnType<typeof WbPlanner.plan>) => plan.inks.filter((ink) => ink.kind === "line");
+
+test("a link between the first and last of a row arcs around the item between them", () => {
+  const plan = wide([
+    { piece: { type: "draw", items: [{ id: "x", label: "input x", picture: "binary" }, { id: "f", label: "F(x)", picture: "layers" }, { id: "y", label: "output", picture: "check" }] } },
+    { at: 3, piece: { type: "flow", path: ["x", "f", "y"] } },
+    { at: 6, piece: { type: "link", from: "x", to: "y", label: "shortcut" } },
+  ]);
+  const shortcut = plan.inks.find((ink) => ink.kind === "text" && ink.lines.includes("shortcut"));
+  const middle = plan.inks.find((ink) => ink.kind === "text" && ink.lines.includes("F(x)"));
+  assert.ok(shortcut && middle && shortcut.kind === "text" && middle.kind === "text");
+  const arc = lines(plan).filter((ink) => ink.from >= 6).map((ink) => ink.path.point(0.5));
+  assert.ok(arc.some(([x, y]) => Math.abs(x - middle.x) < 80 && y < middle.y - 200));
+});
+
+test("an arrow between items with long labels still points from the first to the second", () => {
+  const plan = wide([
+    { piece: { type: "draw", items: [{ id: "p", label: "1x1 conv: 256 to 64", picture: "layers" }, { id: "q", label: "3x3 conv: 64", picture: "cube" }, { id: "r", label: "1x1 conv: 64 to 256", picture: "layers" }] } },
+    { at: 2, piece: { type: "flow", path: ["p", "q", "r"], label: "bottleneck" } },
+    { at: 4, piece: { type: "write", text: "Channels: 256, squeeze to 64, back to 256" } },
+    { at: 5, piece: { type: "number", to: 8, label: "deeper than VGG", suffix: "x" } },
+    { at: 6, piece: { type: "bars", items: [{ label: "VGG-19", value: 19.6 }, { label: "ResNet-152", value: 11.3 }] } },
+  ]);
+  const bodies = lines(plan).filter((ink) => ink.from >= 2 && ink.from < 4 && ink.path.length > 60);
+  assert.equal(bodies.length, 2);
+  for (const body of bodies) assert.ok(body.path.point(1)[0] > body.path.point(0)[0]);
+  assert.ok(plan.inks.some((ink) => ink.kind === "text" && ink.lines.includes("bottleneck") && ink.off == null));
+});
+
+test("a long title keeps its underline under the words", () => {
+  const plan = wide([
+    { piece: { type: "title", text: "Thirty five billion stored, three at work", kicker: "Inside Qwen4" } },
+    { at: 2, piece: { type: "write", text: "35 billion stored, 3 billion at work" } },
+    { at: 3, piece: { type: "number", to: 35, label: "parameters", suffix: "B" } },
+    { at: 4, piece: { type: "draw", items: [{ id: "k", label: "Stores", picture: "brain" }] } },
+  ]);
+  const head = plan.inks.find((ink) => ink.kind === "text" && ink.weight === "bold");
+  const line = lines(plan)[0];
+  assert.ok(head && head.kind === "text");
+  const baseline = head.y + head.size * 0.95;
+  for (const share of [0, 0.25, 0.5, 0.75, 1]) assert.ok(line.path.point(share)[1] > baseline);
+});
+
+test("bars show their values to two places unless told how many", () => {
+  const values = (decimals?: number) =>
+    wide([{ piece: { type: "bars", items: [{ label: "kept", value: 0.734 }, { label: "dropped", value: 0.266 }], ...(decimals == null ? {} : { decimals }) } }])
+      .inks.flatMap((ink) => (ink.kind === "text" ? ink.lines : []));
+  assert.ok(values().includes("0.73") && values().includes("0.27"));
+  assert.ok(values(1).includes("0.7") && values(0).includes("1"));
+});
+
+test("the kit says what each picture shows", () => {
+  const { pictures } = WhiteboardKit.describe();
+  assert.match(pictures.cable, /electric/);
+  assert.ok(pictures.rod && pictures.rope && pictures.walkway);
+});

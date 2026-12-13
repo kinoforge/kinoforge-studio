@@ -67,6 +67,7 @@ export const WB_PIECES = {
       .min(2)
       .max(6),
     unit: z.string().max(8).optional(),
+    decimals: z.int().min(0).max(3).optional(),
   }),
   compare: z.object({
     type: z.literal("compare"),

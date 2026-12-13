@@ -44,6 +44,35 @@ export const Crane = DrawnIcon.of(
 
 export const Beam = DrawnIcon.of("beam", "M6 3h12v4h-3.5v10H18v4H6v-4h3.5V7H6z");
 
+export const Rod = DrawnIcon.of(
+  "rod",
+  "M12 2v20",
+  "M10 6l4-1",
+  "M10 9l4-1",
+  "M10 12l4-1",
+  "M10 15l4-1",
+  ["rect", { x: "8", y: "17", width: "8", height: "3", rx: "0.5" }],
+);
+
+export const Rope = DrawnIcon.of(
+  "rope",
+  ["ellipse", { cx: "11", cy: "9", rx: "8", ry: "5" }],
+  ["ellipse", { cx: "11", cy: "9", rx: "4.5", ry: "2.5" }],
+  "M19 9v5q0 4 3 7",
+);
+
+export const Walkway = DrawnIcon.of(
+  "walkway",
+  "M2 15h20",
+  "M2 18h20",
+  "M2 10h20",
+  "M6 10v5",
+  "M12 10v5",
+  "M18 10v5",
+  "M6 2v8",
+  "M18 2v8",
+);
+
 export const Truss = DrawnIcon.of("truss", "M2 7h20v10H2z", "M2 17 7 7l5 10 5-10 5 10");
 
 export const Pump = DrawnIcon.of(

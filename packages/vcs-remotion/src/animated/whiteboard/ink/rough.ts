@@ -42,8 +42,8 @@ export class Rough {
     );
   }
 
-  static arrow(a: Point, b: Point, rng: Random, head: number, bow = 0.06): Point[][] {
-    const body = Rough.curve(a, b, bow * (rng() < 0.5 ? -1 : 1));
+  static arrow(a: Point, b: Point, rng: Random, head: number, bow = 0.06, fixed = false): Point[][] {
+    const body = Rough.curve(a, b, fixed ? bow : bow * (rng() < 0.5 ? -1 : 1));
     const tip = body[body.length - 1];
     const back = body[body.length - 4];
     const angle = Math.atan2(tip[1] - back[1], tip[0] - back[0]);
@@ -85,8 +85,11 @@ export class Rough {
     return out;
   }
 
-  static underline(x: number, y: number, w: number, rng: Random): Point[] {
-    return Rough.curve([x, y + Rough.spread(rng, w * 0.01)], [x + w, y - w * 0.02], -0.04 - rng() * 0.03, 20);
+  static underline(x: number, y: number, w: number, rng: Random, size: number): Point[] {
+    const start = y + Rough.spread(rng, Math.min(w * 0.01, size * 0.05));
+    const rise = Math.min(w * 0.02, size * 0.1);
+    const lift = size * (0.06 + rng() * 0.05);
+    return Rough.curve([x, start], [x + w, y - rise], (-2 * lift) / Math.max(w, 1), 20);
   }
 
   static check(cx: number, cy: number, s: number): Point[][] {

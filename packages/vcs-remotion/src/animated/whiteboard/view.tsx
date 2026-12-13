@@ -118,17 +118,7 @@ export function InkView({ ink, t, id }: { ink: Ink; t: number; id: string }) {
       if (t > ink.to + 0.3) return null;
       const [x, y] = ink.path.point(share);
       const fade = t > ink.to ? 1 - (t - ink.to) / 0.3 : Math.min(1, share * 8);
-      const label = ink.label;
-      return (
-        <g opacity={fade}>
-          <circle cx={x} cy={y} r={ink.r} fill={ink.color} />
-          {label && (
-            <text x={x + ink.r * 1.8} y={y - ink.r * 0.6} fill={ink.color} fontSize={label.size} stroke={ink.halo} strokeWidth={label.size * 0.22} paintOrder="stroke" style={HandFont.css("bold")}>
-              {label.text}
-            </text>
-          )}
-        </g>
-      );
+      return <circle cx={x} cy={y} r={ink.r} fill={ink.color} opacity={fade} />;
     }
   }
 }

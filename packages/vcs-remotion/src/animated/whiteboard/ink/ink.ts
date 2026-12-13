@@ -50,8 +50,6 @@ export interface DotInk extends Timed {
   path: Polyline;
   r: number;
   color: string;
-  halo: string;
-  label?: { text: string; size: number; width: number };
 }
 
 export type Ink = LineInk | FillInk | TextInk | DotInk;

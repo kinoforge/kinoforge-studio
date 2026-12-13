@@ -115,7 +115,7 @@ export class PieceInk {
     out.push(Inks.text(head.lines, head.lines.map((l) => HandFont.width(l, head.size, "bold")), cx, y, head.size, "bold", this.ink()));
     const lineY = y + head.height + head.size * 0.12;
     const w = Math.min(box.w, head.width * 1.04);
-    out.push(Inks.line([Rough.underline(cx - w / 2, lineY, w, this.rng("title"))], this.pen * 1.4, this.ink("red"), this.speed * 1.6));
+    out.push(Inks.line([Rough.underline(cx - w / 2, lineY, w, this.rng("title"), head.size)], this.pen * 1.4, this.ink("red"), this.speed * 1.6));
     return out;
   }
 
@@ -200,10 +200,7 @@ export class PieceInk {
     const b = this.ctx.spots.get(to);
     if (!a || !b || from === to) return null;
     const pad = this.ctx.unit * 0.022;
-    const ca: Point = [a.box.x + a.box.w / 2, a.box.y + a.box.h / 2];
-    const cb: Point = [b.box.x + b.box.w / 2, b.box.y + b.box.h / 2];
-    let start = PieceInk.exit(a.box, ca, cb, pad);
-    let end = PieceInk.exit(b.box, cb, ca, pad);
+    let [start, end] = PieceInk.ends(a.box, b.box, pad, this.ctx.unit * 0.04) ?? PieceInk.ends(PieceInk.iconBox(a), PieceInk.iconBox(b), pad, 0) ?? [[a.cx, a.cy] as Point, [b.cx, b.cy] as Point];
     const back = this.ctx.arrows.has(`${to}>${from}`);
     if (back) {
       const len = Math.hypot(end[0] - start[0], end[1] - start[1]) || 1;
@@ -212,22 +209,29 @@ export class PieceInk {
       start = [start[0] + nx, start[1] + ny];
       end = [end[0] + nx, end[1] + ny];
     }
-    const [body, wings] = Rough.arrow(start, end, this.rng(`${from}>${to}`), this.ctx.unit * 0.026, back ? 0.02 : 0.06);
+    const others = [...this.ctx.spots.entries()].filter(([id]) => id !== from && id !== to).map(([, spot]) => PieceInk.grown(spot.box, pad));
+    const bow = PieceInk.around(start, end, others);
+    const rng = this.rng(`${from}>${to}`);
+    const [body, wings] = bow === null ? Rough.arrow(start, end, rng, this.ctx.unit * 0.026, back ? 0.02 : 0.06) : Rough.arrow(start, end, rng, this.ctx.unit * 0.026, bow, true);
     this.ctx.arrows.set(`${from}>${to}`, body);
     const drafts = [Inks.line([body], this.pen, color, this.speed * 1.2)];
     if (head) drafts.push(Inks.line([wings], this.pen, color, this.speed));
     return { drafts, body };
   }
 
-  private label(body: Point[], text: string, color: string): InkDraft {
-    const size = this.ctx.unit * 0.034;
+  private label(body: Point[], text: string, color: string, below = false): InkDraft {
     const mid = body[Math.floor(body.length / 2)];
     const first = body[0];
     const last = body[body.length - 1];
     const upright = Math.abs(last[1] - first[1]) > Math.abs(last[0] - first[0]);
+    const most = this.ctx.unit * 0.034;
+    const room = upright ? Infinity : Math.abs(last[0] - first[0]) * 1.1;
+    const size = Math.max(this.ctx.unit * 0.022, Math.min(most, (most * room) / (HandFont.width(text, most) || 1)));
+    const chord = (first[1] + last[1]) / 2;
+    const under = below !== (mid[1] > chord + size);
     const width = HandFont.width(text, size);
-    const x = upright ? mid[0] + width / 2 + size * 0.5 : mid[0];
-    const y = upright ? mid[1] - (size * HandFont.LEADING) / 2 : mid[1] - size * 1.5;
+    const x = upright ? mid[0] + (under ? -1 : 1) * (width / 2 + size * 0.5) : mid[0];
+    const y = upright ? mid[1] - (size * HandFont.LEADING) / 2 : under ? mid[1] + size * 0.45 : mid[1] - size * 1.5;
     return Inks.text([text], [width], x, y, size, "regular", color);
   }
 
@@ -240,6 +244,7 @@ export class PieceInk {
   private flow(piece: WbPieceOf<"flow">): InkDraft[] {
     const out: InkDraft[] = [];
     const route: Point[] = [];
+    const hops: Point[][] = [];
     for (let i = 1; i < piece.path.length; i++) {
       const key = `${piece.path[i - 1]}>${piece.path[i]}`;
       let body = this.ctx.arrows.get(key);
@@ -249,13 +254,12 @@ export class PieceInk {
         out.push(...made.drafts);
         body = made.body;
       }
+      hops.push(body);
       route.push(...body);
     }
     if (route.length < 2) return out;
-    const hops = piece.path.length - 1;
-    const size = this.ctx.unit * 0.036;
-    const label = piece.label ? { text: piece.label, size, width: HandFont.width(piece.label, size, "bold") } : undefined;
-    out.push({ kind: "dot", path: new Polyline([route]), r: this.ctx.unit * 0.018, color: this.ink("red"), halo: this.ctx.palette.board, label, cost: Inks.clamp(hops * 0.9, 1.1, 3) });
+    out.push({ kind: "dot", path: new Polyline([route]), r: this.ctx.unit * 0.018, color: this.ink("red"), cost: Inks.clamp(hops.length * 0.9, 1.1, 3) });
+    if (piece.label) out.push(this.label(hops[Math.floor((hops.length - 1) / 2)], piece.label, this.ink("red"), true));
     return out;
   }
 
@@ -343,7 +347,7 @@ export class PieceInk {
       const h = Math.max(unit * 0.01, ((base - top) * item.value) / most);
       out.push(Inks.line([Rough.box(x, base - h, w, h, this.rng(`bar${i}`))], this.pen, color, this.speed * 1.4));
       out.push({ ...Inks.fill(`M${x} ${base - h}h${w}v${h}h${-w}Z`, color, 0.28, 0.25), with: false });
-      const value = `${PieceInk.short(item.value)}${piece.unit ?? ""}`;
+      const value = `${piece.decimals == null ? String(Number(item.value.toFixed(2))) : item.value.toFixed(piece.decimals)}${piece.unit ?? ""}`;
       out.push(Inks.text([value], [HandFont.width(value, size, "bold")], x + w / 2, base - h - size * 1.3, size, "bold", color));
       const label = HandFont.fit(item.label, { w: slot * 0.95, h: size * 1.3 }, size, "regular", 1);
       out.push(Inks.text(label.lines, label.lines.map((l) => HandFont.width(l, label.size)), x + w / 2, base + size * 0.2, label.size, "regular", this.ink()));
@@ -369,7 +373,7 @@ export class PieceInk {
       const color = piece.winner === sideKey ? this.ink("green") : piece.winner ? this.ink("red") : this.ink("blue");
       out.push(Inks.text(head.lines, [head.width], cx, box.y, head.size, "bold", color));
       const lineY = box.y + head.height + head.size * 0.05;
-      out.push(Inks.line([Rough.underline(cx - head.width / 2, lineY, head.width, this.rng(`u${sideKey}`))], this.pen, color, this.speed * 1.6));
+      out.push(Inks.line([Rough.underline(cx - head.width / 2, lineY, head.width, this.rng(`u${sideKey}`), head.size)], this.pen, color, this.speed * 1.6));
       const rowTop = lineY + head.size * 0.4;
       const row = Math.min((box.y + box.h - rowTop) / side.items.length, unit * 0.1);
       side.items.forEach((item) => {
@@ -621,7 +625,7 @@ export class PieceInk {
       const end = path[path.length - 1];
       const r = this.ctx.unit * 0.018;
       const lift = (p: Point): Point => [p[0], p[1] - r];
-      out.push({ kind: "dot", path: new Polyline([path.map(lift)]), r, color: this.ink("red"), halo: this.ctx.palette.board, cost: 2 });
+      out.push({ kind: "dot", path: new Polyline([path.map(lift)]), r, color: this.ink("red"), cost: 2 });
       out.push(Inks.fill(PieceInk.oval(end[0], end[1] - r, r, r), this.ink("red"), 1, 0.12));
     }
     return out;
@@ -734,6 +738,37 @@ export class PieceInk {
       [a[0] + dx * t0, a[1] + dy * t0],
       [a[0] + dx * t1, a[1] + dy * t1],
     ];
+  }
+
+  static ends(a: Box, b: Box, pad: number, least: number): [Point, Point] | null {
+    const ca: Point = [a.x + a.w / 2, a.y + a.h / 2];
+    const cb: Point = [b.x + b.w / 2, b.y + b.h / 2];
+    const start = PieceInk.exit(a, ca, cb, pad);
+    const end = PieceInk.exit(b, cb, ca, pad);
+    const dx = cb[0] - ca[0];
+    const dy = cb[1] - ca[1];
+    const along = ((end[0] - start[0]) * dx + (end[1] - start[1]) * dy) / (Math.hypot(dx, dy) || 1);
+    return along > least ? [start, end] : null;
+  }
+
+  static iconBox(spot: ItemSpot): Box {
+    return { x: spot.cx - spot.icon / 2, y: spot.cy - spot.icon / 2, w: spot.icon, h: spot.icon };
+  }
+
+  static grown(box: Box, by: number): Box {
+    return { x: box.x - by, y: box.y - by, w: box.w + by * 2, h: box.h + by * 2 };
+  }
+
+  static around(start: Point, end: Point, others: Box[]): number | null {
+    const hits = (points: Point[]) => points.some(([x, y]) => others.some((o) => x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h));
+    if (!hits(Rough.curve(start, end, 0))) return null;
+    for (let step = 1; step <= 14; step++) {
+      for (const side of [-1, 1]) {
+        const bow = side * step * 0.08;
+        if (!hits(Rough.curve(start, end, bow))) return bow;
+      }
+    }
+    return -1.1;
   }
 
   static exit(box: Box, from: Point, toward: Point, pad: number): Point {

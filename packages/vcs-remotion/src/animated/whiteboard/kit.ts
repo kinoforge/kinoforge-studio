@@ -1,4 +1,4 @@
-import { BOARD_ICON_KEYS } from "../shared/icons/index.ts";
+import { BOARD_ICONS, BOARD_ICON_KEYS } from "../shared/icons/index.ts";
 import { Signature } from "../shared/signature.ts";
 import { WHITEBOARD_COMPOSITION_ID } from "./composition.tsx";
 import {
@@ -51,7 +51,7 @@ export class WhiteboardKit {
         fields: Signature.fields(Signature.json(schema)).join("; "),
         example: EXAMPLES[type as WbPieceType],
       })),
-      pictures: BOARD_ICON_KEYS,
+      pictures: Object.fromEntries(BOARD_ICON_KEYS.map((key) => [key, BOARD_ICONS[key].tags.join(", ")])),
       themes: WB_THEMES,
       reserves: WB_RESERVES,
       inks: WB_INKS,
