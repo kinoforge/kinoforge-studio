@@ -1,3 +1,4 @@
+import { BoardGlyphs } from "../shared/elements/glyph.tsx";
 import { BOARD_ICONS, BOARD_ICON_KEYS } from "../shared/icons/index.ts";
 import { Signature } from "../shared/signature.ts";
 import { WHITEBOARD_COMPOSITION_ID } from "./composition.tsx";
@@ -68,5 +69,14 @@ export class WhiteboardKit {
     return parsed.error.issues
       .slice(0, WhiteboardKit.MOST_PROBLEMS)
       .map((issue) => `${issue.path.join(".") || "film"}: ${issue.message}`);
+  }
+
+  static unmatched(film: unknown): string[] {
+    const parsed = wbFilmSchema.safeParse(film);
+    if (!parsed.success) return [];
+    const names = parsed.data.scenes.flatMap((scene) =>
+      scene.beats.flatMap(({ piece }) => (piece.type === "draw" ? piece.items.map((item) => item.picture) : [])),
+    );
+    return [...new Set(names.filter((name) => !BoardGlyphs.find(name, parsed.data.pictures)))];
   }
 }

@@ -113,6 +113,10 @@ app.post("/v1/kits/animated/whiteboard/check", (req: Request, res: Response) => 
   res.json({ ok: true, problems: WhiteboardKit.check(req.body?.film) });
 });
 
+app.post("/v1/kits/animated/whiteboard/unmatched", (req: Request, res: Response) => {
+  res.json({ ok: true, pictures: WhiteboardKit.unmatched(req.body?.film) });
+});
+
 app.post("/v1/kits/animated/explainer/fit", (req: Request, res: Response) => {
   const parsed = fitRequestSchema.safeParse(req.body);
   if (!parsed.success) {

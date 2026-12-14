@@ -324,6 +324,13 @@ test("the kit says what each picture shows", () => {
   assert.ok(pictures.rod && pictures.rope && pictures.walkway);
 });
 
+test("the kit names the pictures no icon draws", () => {
+  const items = ["cable", "Ropes", "steel cable", "dragon", "steel cable"].map((picture, i) => ({ id: `i${i}`, picture, label: "x" }));
+  const scene = { seconds: 5, beats: [{ piece: { type: "draw", items: items.slice(0, 4) } }, { piece: { type: "draw", items: items.slice(4) } }] };
+  assert.deepEqual(WhiteboardKit.unmatched({ ...film, scenes: [scene] }), ["steel cable", "dragon"]);
+  assert.deepEqual(WhiteboardKit.unmatched({ scenes: "broken" }), []);
+});
+
 test("two charts in a wide scene share a row and keep their room", async () => {
   const { SceneLayout } = await import("../src/animated/whiteboard/layout.ts");
   const scene = wbFilmSchema.parse({
