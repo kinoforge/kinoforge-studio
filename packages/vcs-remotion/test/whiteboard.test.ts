@@ -323,3 +323,58 @@ test("the kit says what each picture shows", () => {
   assert.match(pictures.cable, /electric/);
   assert.ok(pictures.rod && pictures.rope && pictures.walkway);
 });
+
+test("two charts in a wide scene share a row and keep their room", async () => {
+  const { SceneLayout } = await import("../src/animated/whiteboard/layout.ts");
+  const scene = wbFilmSchema.parse({
+    fps: 30,
+    width: 1920,
+    height: 1080,
+    scenes: [
+      {
+        seconds: 20,
+        beats: [
+          { piece: { type: "bars", unit: "%", items: [{ label: "A", value: 50 }, { label: "B", value: 30 }, { label: "C", value: 20 }] } },
+          { piece: { type: "bars", unit: "%", items: [{ label: "Q of A", value: 10 }, { label: "Q of B", value: 90 }, { label: "Q of C", value: 80 }] } },
+          { piece: { type: "formula", text: "0.5×0.1 + 0.3×0.9 + 0.2×0.8 = 0.48" } },
+          { piece: { type: "formula", text: "keep a token only if Q ≥ c = 0.3" } },
+        ],
+      },
+    ],
+  }).scenes[0];
+  const area = SceneLayout.area(1920, 1080, "none");
+  const blocks = SceneLayout.blocks(scene, area, false);
+  const [a, b, f, g] = [0, 1, 2, 3].map((key) => blocks.get(key) as { x: number; y: number; w: number; h: number });
+  assert.equal(a.y, b.y);
+  assert.ok(a.x + a.w <= b.x);
+  assert.ok(a.h > area.h * 0.45, `bars get ${a.h} of ${area.h}`);
+  assert.ok(f.y >= a.y + a.h && g.y >= f.y + f.h);
+});
+
+test("a bar's value sits clear above the bar", () => {
+  const plan = wide([{ piece: { type: "bars", unit: "%", items: [{ label: "A", value: 50 }, { label: "B", value: 90 }, { label: "C", value: 80 }] } }]);
+  const value = plan.inks.find((ink) => ink.kind === "text" && ink.lines.includes("90%"));
+  assert.ok(value && value.kind === "text");
+  const bar = lines(plan)[2];
+  const barTop = Math.min(...[0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((share) => bar.path.point(share)[1]));
+  assert.ok(value.y + value.size * 1.2 < barTop, `${value.y + value.size * 1.2} vs ${barTop}`);
+});
+
+test("bars draw a named reference line and cross out a removed bar", () => {
+  const items = [{ label: "A", value: 10, cross: true }, { label: "B", value: 90 }, { label: "C", value: 80 }];
+  const plain = wide([{ piece: { type: "bars", items: items.map(({ cross, ...item }) => item) } }]);
+  const marked = wide([{ piece: { type: "bars", items, line: { value: 30, label: "c = 0.3" } } }]);
+  const tag = marked.inks.find((ink) => ink.kind === "text" && ink.lines.includes("c = 0.3"));
+  assert.ok(tag && tag.kind === "text");
+  assert.equal(lines(marked).length, lines(plain).length + 2);
+  const dashes = lines(marked).at(-2);
+  assert.ok(dashes && dashes.d.split("M").length > 10);
+  const ys = [0, 0.5, 1].map((share) => dashes.path.point(share)[1]);
+  assert.ok(Math.max(...ys) - Math.min(...ys) < 8 && tag.y < ys[0] && tag.y + tag.size > ys[0]);
+  assert.ok(tag.x > Math.max(...lines(marked).slice(0, -2).flatMap((ink) => [0, 1].map((share) => ink.path.point(share)[0]))));
+  const cross = lines(marked).at(-1);
+  const crossTop = Math.min(...[0, 0.25, 0.5, 0.75, 1].map((share) => cross?.path.point(share)[1] ?? 0));
+  const removed = marked.inks.find((ink) => ink.kind === "text" && ink.lines.includes("10"));
+  assert.ok(removed && removed.kind === "text" && removed.y + removed.size * 1.2 < crossTop);
+  assert.ok(wbPieceSchema.safeParse({ type: "bars", items, line: { value: 30, label: "c = 0.3" } }).success);
+});

@@ -333,26 +333,46 @@ export class PieceInk {
   private bars(piece: WbPieceOf<"bars">, box: Box): InkDraft[] {
     const { unit } = this.ctx;
     const size = Math.min(unit * 0.036, box.h * 0.09);
-    const base = box.y + box.h - size * 1.6;
-    const top = box.y + size * 1.6;
+    const shown = (value: number) => `${piece.decimals == null ? String(Number(value.toFixed(2))) : value.toFixed(piece.decimals)}${piece.unit ?? ""}`;
+    const said = piece.line ? (piece.line.label ?? shown(piece.line.value)) : "";
+    const tag = said ? HandFont.width(said, size, "bold") : 0;
+    const chart = { ...box, w: box.w - (tag ? Math.min(tag + size * 0.6, box.w * 0.4) : 0) };
     const n = piece.items.length;
-    const slot = box.w / n;
-    const most = Math.max(...piece.items.map((item) => item.value), 1e-9);
+    const slot = chart.w / n;
+    const w = slot * 0.52;
+    const shake = Math.min(w, chart.h) * 0.04;
+    const base = chart.y + chart.h - size * 1.6;
+    const top = chart.y + size * 1.5 + shake;
+    const most = Math.max(...piece.items.map((item) => item.value), piece.line?.value ?? 0, 1e-9);
     const rng = this.rng("bars");
-    const out: InkDraft[] = [Inks.line([Rough.line([box.x, base], [box.x + box.w, base], rng, 0.004)], this.pen, this.ink(), this.speed * 1.6)];
+    const out: InkDraft[] = [Inks.line([Rough.line([chart.x, base], [chart.x + chart.w, base], rng, 0.004)], this.pen, this.ink(), this.speed * 1.6)];
+    const crosses: InkDraft[] = [];
     piece.items.forEach((item, i) => {
       const color = this.ink(item.ink ?? (["blue", "orange", "green", "red"] as const)[i % 4]);
-      const w = slot * 0.52;
-      const x = box.x + slot * i + (slot - w) / 2;
+      const x = chart.x + slot * i + (slot - w) / 2;
       const h = Math.max(unit * 0.01, ((base - top) * item.value) / most);
+      const marked = item.cross ? Math.min(Math.max(w * 0.5, h), base - top) : h;
       out.push(Inks.line([Rough.box(x, base - h, w, h, this.rng(`bar${i}`))], this.pen, color, this.speed * 1.4));
       out.push({ ...Inks.fill(`M${x} ${base - h}h${w}v${h}h${-w}Z`, color, 0.28, 0.25), with: false });
-      const value = `${piece.decimals == null ? String(Number(item.value.toFixed(2))) : item.value.toFixed(piece.decimals)}${piece.unit ?? ""}`;
-      out.push(Inks.text([value], [HandFont.width(value, size, "bold")], x + w / 2, base - h - size * 1.3, size, "bold", color));
+      const value = shown(item.value);
+      out.push(Inks.text([value], [HandFont.width(value, size, "bold")], x + w / 2, base - marked * 1.05 - shake - size * 1.45, size, "bold", color));
       const label = HandFont.fit(item.label, { w: slot * 0.95, h: size * 1.3 }, size, "regular", 1);
       out.push(Inks.text(label.lines, label.lines.map((l) => HandFont.width(l, label.size)), x + w / 2, base + size * 0.2, label.size, "regular", this.ink()));
+      if (item.cross)
+        crosses.push(Inks.line(Rough.cross(x + w / 2, base - marked / 2, w * 1.1, marked * 1.05, this.rng(`xbar${i}`)), this.pen * 1.5, this.ink("red"), this.speed * 1.3));
     });
-    return out;
+    if (piece.line) {
+      const y = base - ((base - top) * piece.line.value) / most;
+      const dash = unit * 0.022;
+      const end = chart.x + chart.w;
+      const parts: Point[][] = [];
+      for (let x = chart.x; x < end; x += dash * 1.8) parts.push(Rough.line([x, y], [Math.min(x + dash, end), y], this.rng(`ref${x}`), 0.002));
+      const color = this.ink("red");
+      out.push(Inks.line(parts, this.pen, color, this.speed * 1.6));
+      const fit = HandFont.fit(said, { w: box.x + box.w - end - size * 0.3, h: size * 1.3 }, size, "bold", 1);
+      out.push(Inks.text(fit.lines, [fit.width], end + size * 0.3, y - fit.height / 2 - fit.size * 0.1, fit.size, "bold", color, "start"));
+    }
+    return [...out, ...crosses];
   }
 
   private compare(piece: WbPieceOf<"compare">, box: Box): InkDraft[] {

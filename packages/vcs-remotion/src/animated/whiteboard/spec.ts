@@ -63,11 +63,12 @@ export const WB_PIECES = {
   bars: z.object({
     type: z.literal("bars"),
     items: z
-      .array(z.object({ label: text(14), value: z.number().min(0), ink: ink.optional() }))
+      .array(z.object({ label: text(14), value: z.number().min(0), ink: ink.optional(), cross: z.boolean().optional() }))
       .min(2)
       .max(6),
     unit: z.string().max(8).optional(),
     decimals: z.int().min(0).max(3).optional(),
+    line: z.object({ value: z.number().min(0), label: text(16).optional() }).optional(),
   }),
   compare: z.object({
     type: z.literal("compare"),

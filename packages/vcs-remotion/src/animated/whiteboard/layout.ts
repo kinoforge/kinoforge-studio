@@ -58,20 +58,22 @@ export class SceneLayout {
     const heads = order.filter((key) => key !== "diagram" && scene.beats[key as number].piece.type === "title");
     const rest = order.filter((key) => !heads.includes(key));
     const diagram = rest.includes("diagram");
-    const columns = !diagram && rest.length > 1 && rest.length <= 3 && rest.some((key) => SIDE.has(scene.beats[key as number].piece.type));
-    if (!tall && ((diagram && rest.length > 1) || columns)) {
+    const side = (key: BlockKey) => key !== "diagram" && SIDE.has(scene.beats[key].piece.type);
+    const columns = !diagram && rest.length > 1 && rest.length <= 3 && rest.some(side);
+    const rows = SceneLayout.rows(rest, side);
+    if (!tall && ((diagram && rest.length > 1) || columns || (!diagram && rows.length < rest.length))) {
       const top = SceneLayout.stack(heads, weight, { ...area }, gap, 3.4, false);
       const used = heads.length ? Math.max(...heads.map((key) => { const b = top.get(key) as Box; return b.y + b.h; })) - area.y + gap : 0;
       const below = { ...area, y: area.y + used, h: area.h - used };
       for (const [key, box] of top) out.set(key, box);
       if (columns) {
-        const share = rest.map((key) => Math.max(weight.get(key) ?? 1, 1));
-        const each = (below.w - gap * (rest.length - 1)) / share.reduce((sum, s) => sum + s, 0);
-        let x = below.x;
-        rest.forEach((key, i) => {
-          out.set(key, { ...below, x, w: each * share[i] });
-          x += each * share[i] + gap;
-        });
+        SceneLayout.row(rest, below, weight, gap, out);
+        return out;
+      }
+      if (!diagram) {
+        const rowWeight = new Map<BlockKey, number>(rows.map((row, i) => [i, Math.max(...row.map((key) => weight.get(key) ?? 1))]));
+        for (const [i, box] of SceneLayout.stack(rows.map((_, i) => i), rowWeight, below, gap, 2.8))
+          SceneLayout.row(rows[i as number], box, weight, gap, out);
         return out;
       }
       const split = area.w * 0.58;
@@ -82,6 +84,26 @@ export class SceneLayout {
       return out;
     }
     return SceneLayout.stack(order, weight, area, gap, tall ? 3.6 : 2.8);
+  }
+
+  private static rows(keys: BlockKey[], side: (key: BlockKey) => boolean): BlockKey[][] {
+    const rows: BlockKey[][] = [];
+    for (const key of keys) {
+      const last = rows.at(-1);
+      if (last && last.length < 3 && side(key) && last.every(side)) last.push(key);
+      else rows.push([key]);
+    }
+    return rows;
+  }
+
+  private static row(keys: BlockKey[], box: Box, weight: Map<BlockKey, number>, gap: number, out: Map<BlockKey, Box>) {
+    const share = keys.map((key) => Math.max(weight.get(key) ?? 1, 1));
+    const each = (box.w - gap * (keys.length - 1)) / share.reduce((sum, s) => sum + s, 0);
+    let x = box.x;
+    keys.forEach((key, i) => {
+      out.set(key, { ...box, x, w: each * share[i] });
+      x += each * share[i] + gap;
+    });
   }
 
   private static stack(keys: BlockKey[], weight: Map<BlockKey, number>, area: Box, gap: number, least: number, centered = true) {
