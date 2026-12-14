@@ -325,9 +325,11 @@ test("the kit says what each picture shows", () => {
 });
 
 test("the kit names the pictures no icon draws", () => {
-  const items = ["cable", "Ropes", "steel cable", "dragon", "steel cable"].map((picture, i) => ({ id: `i${i}`, picture, label: "x" }));
+  const items = ["cable", "Ropes", "steel cable", "dragon", "steel cable", "arrow", "Outlet"].map((picture, i) => ({ id: `i${i}`, picture, label: "x" }));
   const scene = { seconds: 5, beats: [{ piece: { type: "draw", items: items.slice(0, 4) } }, { piece: { type: "draw", items: items.slice(4) } }] };
   assert.deepEqual(WhiteboardKit.unmatched({ ...film, scenes: [scene] }), ["steel cable", "dragon"]);
+  const dragon = { kind: "icon", label: "Dragon", shape: { box: { w: 24, h: 24 }, parts: [{ d: "M2 2L22 22", stroke: "ink", width: 2 }] } };
+  assert.deepEqual(WhiteboardKit.unmatched({ ...film, pictures: { dragon }, scenes: [scene] }), ["steel cable"]);
   assert.deepEqual(WhiteboardKit.unmatched({ scenes: "broken" }), []);
 });
 

@@ -1,6 +1,7 @@
 import {
   Activity,
   Anchor,
+  ArrowRight,
   Atom,
   Ban,
   Banknote,
@@ -132,6 +133,7 @@ export const GENERAL_ICONS = {
   activity: { icon: Activity, tags: ["pulse", "health", "signal"] },
   alert: { icon: TriangleAlert, tags: ["warning", "danger", "risk"] },
   anchor: { icon: Anchor, tags: ["stable", "sea", "hold"] },
+  arrow: { icon: ArrowRight, tags: ["pointer", "inlet", "outlet", "forward", "heading"] },
   atom: { icon: Atom, tags: ["science", "physics"] },
   bank: { icon: Landmark, tags: ["finance", "government", "institution"] },
   bell: { icon: Bell, tags: ["notification", "alarm", "reminder"] },
