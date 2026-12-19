@@ -12,6 +12,7 @@ import type { RenderSpecs, StoryBody } from "../render-specs.ts";
 
 export class Steps {
   static readonly PUT_IDLE_MS = Number(process.env.UPLOAD_IDLE_TIMEOUT_MS) || 120_000;
+  static readonly ASSET_KEY = /^a\/[0-9a-z]{26}\/[0-9a-z]{26}\.[a-z0-9]{1,5}$/;
   static START_RETRY_MS = [500, 1500];
   private static readonly notifying = new Set<string>();
 
@@ -66,13 +67,14 @@ export class Steps {
     Steps.started(work, spec.body.callbackUrl, signal, "started-upload", ["upload", "finish"]);
     const target = this.specs.target(spec, work);
     const uploadUrl = spec.body.uploadUrl;
+    let file = target.file;
     if (typeof uploadUrl === "string" && uploadUrl) {
-      await Steps.put(uploadUrl, work.out, signal);
+      file = Steps.forged(await Steps.put(uploadUrl, work.out, signal)) ?? target.file;
     } else {
       await fs.promises.mkdir(target.dir, { recursive: true });
       await fs.promises.copyFile(work.out, path.join(target.dir, target.name));
     }
-    const made = { file: target.file };
+    const made = { file };
     work.write("made.json", made);
     return made;
   }
@@ -143,21 +145,31 @@ export class Steps {
     throw new Error(`render callback answered ${res.status}`);
   }
 
+  static forged(answer: string): string | undefined {
+    try {
+      const key: unknown = JSON.parse(answer)?.key;
+      return typeof key === "string" && Steps.ASSET_KEY.test(key) ? key : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   static async put(
     url: string,
     file: string,
     signal?: AbortSignal,
     idleTimeoutMs = Steps.PUT_IDLE_MS,
-  ): Promise<void> {
+  ): Promise<string> {
     signal?.throwIfAborted();
     const { size } = await fs.promises.stat(file);
     signal?.throwIfAborted();
     const target = new URL(url);
     const send = target.protocol === "https:" ? https.request : http.request;
-    await new Promise<void>((resolve, reject) => {
+    return await new Promise<string>((resolve, reject) => {
       let done = false;
       let stream: fs.ReadStream | undefined;
       let req: http.ClientRequest | undefined;
+      let text = "";
       const finish = (err?: unknown) => {
         if (done) return;
         done = true;
@@ -167,7 +179,7 @@ export class Steps {
           req?.destroy();
           reject(err);
         } else {
-          resolve();
+          resolve(text);
         }
       };
       const onAbort = () => finish(signal?.reason ?? new Error("assets upload aborted"));
@@ -182,10 +194,9 @@ export class Steps {
           headers: { "Content-Type": "video/mp4", "Content-Length": size },
         },
         (res) => {
-          let text = "";
           res.setEncoding("utf8");
           res.on("data", (chunk: string) => {
-            if (text.length < 200) text += chunk;
+            if (text.length < 2000) text += chunk;
           });
           res.on("error", finish);
           res.on("aborted", () => finish(new Error("assets upload aborted")));

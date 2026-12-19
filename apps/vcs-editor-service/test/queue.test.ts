@@ -358,6 +358,29 @@ describe("steps", () => {
     assert.equal(Lanes.budgetSeconds(["story", "upload", "finish"]), 3 * 3600 + 5 * 1800 + 8 * 60);
   });
 
+  test("Steps.put answers the gateway's reply and the forged key is read from it", async () => {
+    const key = "a/01h455vb4pex5vsknk084sn02q/01h455vb4pex5vsknk084sn02q.mp4";
+    const server = http.createServer((req, res) => {
+      req.resume();
+      req.on("end", () => {
+        res.writeHead(201, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ asset: "vid_x", version: "vid_y", key, bytes: 1024 }));
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/o/a?t=1`;
+    const file = path.join(output, "forge-test.mp4");
+    fs.writeFileSync(file, Buffer.alloc(1024, 1));
+    try {
+      assert.equal(Steps.forged(await Steps.put(url, file)), key);
+      assert.equal(Steps.forged(""), undefined);
+      assert.equal(Steps.forged(JSON.stringify({ key: "../etc/passwd" })), undefined);
+    } finally {
+      server.close();
+      fs.rmSync(file, { force: true });
+    }
+  });
+
   test("Steps.put aborts promptly on signal and on socket idle timeout", async () => {
     const sockets = new Set<import("node:net").Socket>();
     const server = http.createServer((_req, _res) => {
